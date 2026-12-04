@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: p7-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mluser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mlpassword}
+      POSTGRES_DB: ${POSTGRES_DB:-batch_ml}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-mluser} -d $${POSTGRES_DB:-batch_ml}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  batch-predictor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: p7-batch-predictor
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://mluser:mlpassword@postgres:5432/batch_ml}
+      MODEL_PATH: ${MODEL_PATH:-/app/model.joblib}
+      SEED_DATA_PATH: ${SEED_DATA_PATH:-/app/data/seed_input.csv}
+      SEED_ROWS: ${SEED_ROWS:-200}
+      SCHEDULE_INTERVAL_MINUTES: ${SCHEDULE_INTERVAL_MINUTES:-5}
+      BATCH_MODE: ${BATCH_MODE:-upsert}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+volumes:
+  postgres_data:
